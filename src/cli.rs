@@ -304,7 +304,7 @@ async fn run_scan(
         }
         "yaml" => {
             let out_dir = dir.unwrap_or_else(|| "apcore_modules".into());
-            let yaml_writer = apcore_toolkit::YAMLWriter;
+            let yaml_writer = apcore_surfaces::toolkit::YAMLWriter;
             let results = yaml_writer
                 .write(&modules, &out_dir, false, verify, None)
                 .map_err(|e| AxumApcoreError::Config(format!("YAML write failed: {e}")))?;
@@ -358,19 +358,20 @@ async fn run_serve(
             transport_str, host_str, port_val
         );
 
-        let config = apcore_mcp::ServeConfig {
+        let config = apcore_surfaces::mcp::ServeConfig {
             name: settings.server_name.clone(),
             transport: transport_str.to_string(),
             host: host_str.to_string(),
             port: port_val,
             tags: parsed_tags,
             prefix,
-            ..apcore_mcp::ServeConfig::default()
+            ..apcore_surfaces::mcp::ServeConfig::default()
         };
 
-        let backend = apcore_mcp::BackendSource::ExtensionsDir(settings.module_dir.clone());
+        let backend =
+            apcore_surfaces::mcp::BackendSource::ExtensionsDir(settings.module_dir.clone());
 
-        apcore_mcp::serve(backend, config)
+        apcore_surfaces::mcp::serve(backend, config)
             .map_err(|e| AxumApcoreError::Config(format!("MCP server error: {e}")))?;
 
         Ok(())
@@ -405,15 +406,16 @@ fn run_export(
         let settings = crate::config::get_apcore_settings();
         let parsed_tags = tags.map(|t| parse_tags(&t));
 
-        let config = apcore_mcp::OpenAIToolsConfig {
+        let config = apcore_surfaces::mcp::OpenAIToolsConfig {
             embed_annotations,
             strict,
             tags: parsed_tags,
             prefix,
         };
 
-        let backend = apcore_mcp::BackendSource::ExtensionsDir(settings.module_dir.clone());
-        let tools = apcore_mcp::to_openai_tools(backend, config)
+        let backend =
+            apcore_surfaces::mcp::BackendSource::ExtensionsDir(settings.module_dir.clone());
+        let tools = apcore_surfaces::mcp::to_openai_tools(backend, config)
             .map_err(|e| AxumApcoreError::Config(format!("Export failed: {e}")))?;
 
         let json = serde_json::to_string_pretty(&tools).map_err(AxumApcoreError::Json)?;
@@ -469,7 +471,7 @@ fn run_tasks(action: TaskCommands) -> Result<(), AxumApcoreError> {
 ///
 /// Since `Registry` is not `Clone`, we rebuild a provider by re-registering
 /// module descriptors into a fresh registry.
-fn build_registry_provider() -> apcore_cli::ApCoreRegistryProvider {
+fn build_registry_provider() -> apcore_surfaces::cli::ApCoreRegistryProvider {
     let registry_arc = crate::engine::registry::get_registry();
     let registry = registry_arc.lock().expect("registry lock poisoned");
 
@@ -497,7 +499,7 @@ fn build_registry_provider() -> apcore_cli::ApCoreRegistryProvider {
         }
     }
 
-    apcore_cli::ApCoreRegistryProvider::new(fresh)
+    apcore_surfaces::cli::ApCoreRegistryProvider::new(fresh)
 }
 
 /// Execute the `list` command via apcore-cli.
@@ -507,12 +509,12 @@ fn run_list(tags: Vec<String>, format: Option<String>) -> Result<(), AxumApcoreE
 
     // apcore-cli 0.9 demoted `cmd_list` to crate-private; `cmd_list_enhanced`
     // is the public entry point and adds search/status/sort filtering.
-    let opts = apcore_cli::ListOptions {
+    let opts = apcore_surfaces::cli::ListOptions {
         tags: &tag_refs,
         explicit_format: format.as_deref(),
-        ..apcore_cli::ListOptions::default()
+        ..apcore_surfaces::cli::ListOptions::default()
     };
-    let output = apcore_cli::cmd_list_enhanced(&provider, &opts)
+    let output = apcore_surfaces::cli::cmd_list_enhanced(&provider, &opts)
         .map_err(|e| AxumApcoreError::Config(format!("List error: {e}")))?;
     println!("{output}");
     Ok(())
@@ -522,7 +524,7 @@ fn run_list(tags: Vec<String>, format: Option<String>) -> Result<(), AxumApcoreE
 fn run_describe(module_id: String, format: Option<String>) -> Result<(), AxumApcoreError> {
     let provider = build_registry_provider();
 
-    let output = apcore_cli::cmd_describe(&provider, &module_id, format.as_deref())
+    let output = apcore_surfaces::cli::cmd_describe(&provider, &module_id, format.as_deref())
         .map_err(|e| AxumApcoreError::Config(format!("Describe error: {e}")))?;
     println!("{output}");
     Ok(())
@@ -535,7 +537,7 @@ fn run_completion(shell: String) -> Result<(), AxumApcoreError> {
         .map_err(|e| AxumApcoreError::Config(format!("Unknown shell '{shell}': {e}")))?;
 
     let mut cmd = Cli::command();
-    let output = apcore_cli::cmd_completion(shell_val, "axum-apcore", &mut cmd);
+    let output = apcore_surfaces::cli::cmd_completion(shell_val, "axum-apcore", &mut cmd);
     print!("{output}");
     Ok(())
 }
@@ -546,7 +548,7 @@ fn run_man(command: Option<String>) -> Result<(), AxumApcoreError> {
 
     match command {
         Some(cmd_name) => {
-            let output = apcore_cli::cmd_man(
+            let output = apcore_surfaces::cli::cmd_man(
                 &cmd_name,
                 &root_cmd,
                 "axum-apcore",
@@ -556,7 +558,7 @@ fn run_man(command: Option<String>) -> Result<(), AxumApcoreError> {
             print!("{output}");
         }
         None => {
-            let output = apcore_cli::build_program_man_page(
+            let output = apcore_surfaces::cli::build_program_man_page(
                 &root_cmd,
                 "axum-apcore",
                 env!("CARGO_PKG_VERSION"),
@@ -595,11 +597,11 @@ fn run_init(action: InitCommands) -> Result<(), AxumApcoreError> {
                 args.push(desc);
             }
 
-            let cmd = apcore_cli::init_command();
+            let cmd = apcore_surfaces::cli::init_command();
             let matches = cmd
                 .try_get_matches_from(args)
                 .map_err(|e| AxumApcoreError::Config(format!("Init error: {e}")))?;
-            apcore_cli::handle_init(&matches);
+            apcore_surfaces::cli::handle_init(&matches);
             Ok(())
         }
     }
@@ -844,7 +846,7 @@ mod tests {
     fn test_build_registry_provider_empty() {
         // With no modules registered, provider should return an empty list.
         let provider = build_registry_provider();
-        let modules = apcore_cli::discovery::RegistryProvider::list(&provider);
+        let modules = apcore_surfaces::cli::discovery::RegistryProvider::list(&provider);
         // May contain modules from other tests due to shared global state,
         // but should not panic.
         let _ = modules;

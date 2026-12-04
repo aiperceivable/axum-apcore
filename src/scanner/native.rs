@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use apcore_toolkit::{
+use apcore_surfaces::toolkit::{
     deduplicate_ids, filter_modules, generate_suggested_alias, infer_annotations_from_method,
     ScannedModule,
 };

@@ -78,9 +78,9 @@ tracing-subscriber = "0.3"
 
 | Feature | Description | Dependencies |
 |---------|-------------|-------------|
-| `cli` | CLI commands + HTTP proxy CLI + shell completions | `clap`, `clap_complete`, `apcore-cli`, `apcore-toolkit/http-proxy` |
-| `mcp` | MCP server and OpenAI tools export | `apcore-mcp` |
-| `openapi` | OpenAPI 3.x document scanning (delegates to `apcore-toolkit`'s `OpenAPIScanner`) | — |
+| `cli` | CLI commands, HTTP proxy CLI and shell completions | `clap`, `clap_complete`, `apcore-surfaces/cli`, `apcore-surfaces/http-proxy` |
+| `mcp` | MCP server and OpenAI tools export | `apcore-surfaces/mcp` |
+| `openapi` | OpenAPI 3.x document scanning using the Surfaces Toolkit | — |
 | `all` | Enable all optional features | — |
 
 ```toml
@@ -218,7 +218,7 @@ let modules = scanner.scan_spec(&spec, None, None).unwrap();
 ```
 
 Traversal, schema extraction and deduplication are delegated to
-`apcore_toolkit::OpenAPIScanner`; axum-apcore applies its own naming on top:
+`apcore_surfaces::toolkit::OpenAPIScanner`. axum-apcore applies its own naming:
 
 | Field | Operation with an `operationId` | Operation without one |
 |-------|---------------------------------|-----------------------|
@@ -359,7 +359,7 @@ axum-apcore export [OPTIONS]
 
 ### apcore-cli Commands
 
-These commands are delegated to the [apcore-cli](https://github.com/aiperceivable/apcore-cli-rust) library:
+These commands are delegated to [the Surfaces CLI adapter](https://surfaces.apstack.org/cli/):
 
 | Command | Description |
 |---------|-------------|
@@ -553,7 +553,7 @@ axum-apcore follows the same module structure as [fastapi-apcore](https://github
 | `config` | `engine/config.py` | `ApcoreSettings` from `APCORE_*` env vars |
 | `context` | `engine/context.py` | `ApContext` extractor + `AxumContextFactory` |
 | `scanner/native` | `scanners/native.py` | Route metadata registry scanning |
-| `scanner/openapi` | `scanners/openapi.py` | OpenAPI 3.x document scanning (delegates to `apcore-toolkit`) |
+| `scanner/openapi` | `scanners/openapi.py` | OpenAPI 3.x document scanning using the Surfaces Toolkit |
 | `engine/registry` | `engine/registry.py` | Singleton Registry/Executor management |
 | `engine/extensions` | `engine/extensions.py` | Discoverer + ModuleValidator |
 | `engine/observability` | `engine/observability.py` | Tracing/metrics/logging setup |
@@ -568,7 +568,7 @@ Apache-2.0
 ## Links
 
 - **Core SDK**: [aiperceivable/apcore-rust](https://github.com/aiperceivable/apcore-rust)
-- **Toolkit**: [aiperceivable/apcore-toolkit-rust](https://github.com/aiperceivable/apcore-toolkit-rust)
+- [APCore Surfaces Toolkit](https://surfaces.apstack.org/toolkit/)
 - **Reference**: [aiperceivable/fastapi-apcore](https://github.com/aiperceivable/fastapi-apcore)
 - **Website**: [aiperceivable.com](https://aiperceivable.com)
 - **Issues**: [GitHub Issues](https://github.com/aiperceivable/axum-apcore/issues)

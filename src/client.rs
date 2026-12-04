@@ -12,7 +12,7 @@ use serde_json::Value;
 use apcore::cancel::CancelToken;
 use apcore::context::{Context, Identity};
 use apcore::{Executor, Registry};
-use apcore_toolkit::{HandlerFn, ScannedModule};
+use apcore_surfaces::toolkit::{HandlerFn, ScannedModule};
 
 use crate::config::{get_apcore_settings, ApcoreSettings};
 use crate::context::AxumContextFactory;
@@ -381,14 +381,17 @@ impl AxumApcore {
         let registry = self.registry.lock().expect("registry lock poisoned");
         let registry_arc = Arc::new(registry_snapshot(&registry));
 
-        let config = apcore_mcp::OpenAIToolsConfig {
+        let config = apcore_surfaces::mcp::OpenAIToolsConfig {
             embed_annotations,
             strict,
             tags,
             prefix,
         };
-        apcore_mcp::to_openai_tools(apcore_mcp::BackendSource::Registry(registry_arc), config)
-            .map_err(|e| AxumApcoreError::Config(format!("OpenAI export failed: {e}")))
+        apcore_surfaces::mcp::to_openai_tools(
+            apcore_surfaces::mcp::BackendSource::Registry(registry_arc),
+            config,
+        )
+        .map_err(|e| AxumApcoreError::Config(format!("OpenAI export failed: {e}")))
     }
 
     // ---- MCP Server ----
@@ -400,14 +403,14 @@ impl AxumApcore {
     /// modules as tools), so MCP tool calls run the real registered handlers
     /// rather than serving schema-only definitions.
     #[cfg(feature = "mcp")]
-    pub fn create_mcp_server(&self) -> Result<apcore_mcp::MCPServer, AxumApcoreError> {
-        let transport: apcore_mcp::TransportKind = self
+    pub fn create_mcp_server(&self) -> Result<apcore_surfaces::mcp::MCPServer, AxumApcoreError> {
+        let transport: apcore_surfaces::mcp::TransportKind = self
             .settings
             .serve_transport
             .parse()
             .map_err(|e| AxumApcoreError::Config(format!("Invalid transport: {e}")))?;
 
-        let config = apcore_mcp::MCPServerConfig {
+        let config = apcore_surfaces::mcp::MCPServerConfig {
             transport,
             host: self.settings.serve_host.clone(),
             port: self.settings.serve_port,
@@ -421,8 +424,8 @@ impl AxumApcore {
             ..Default::default()
         };
 
-        let backend = apcore_mcp::RegistryOrExecutor::Executor(self.executor.clone());
-        Ok(apcore_mcp::MCPServer::with_registry_or_executor(
+        let backend = apcore_surfaces::mcp::RegistryOrExecutor::Executor(self.executor.clone());
+        Ok(apcore_surfaces::mcp::MCPServer::with_registry_or_executor(
             backend, config,
         ))
     }
@@ -492,15 +495,15 @@ impl AxumApcore {
         router: &axum::Router,
         mut config: CreateCliConfig,
     ) -> Result<clap::Command, AxumApcoreError> {
-        use apcore_cli::discovery::{
+        use apcore_surfaces::cli::discovery::{
             register_describe_command, register_list_command, RegistryProvider,
         };
-        use apcore_cli::shell::{register_completion_command, register_man_command};
-        use apcore_cli::{
+        use apcore_surfaces::cli::shell::{register_completion_command, register_man_command};
+        use apcore_surfaces::cli::{
             build_module_command_with_limit, register_init_command, set_all_options_help,
             set_docs_url, ApCoreRegistryProvider,
         };
-        use apcore_toolkit::HTTPProxyRegistryWriter;
+        use apcore_surfaces::toolkit::HTTPProxyRegistryWriter;
 
         // Apply apcore-cli global settings. `set_verbose_help` was renamed to
         // `set_all_options_help` in apcore-cli 0.9.

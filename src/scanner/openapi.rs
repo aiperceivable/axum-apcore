@@ -6,7 +6,7 @@
 //
 // Document traversal, schema extraction, `deprecated` handling, warnings,
 // ID normalisation and ID deduplication are delegated to
-// `apcore_toolkit::OpenAPIScanner`. This module only layers axum-apcore's
+// `apcore_surfaces::toolkit::OpenAPIScanner`. This module only layers axum-apcore's
 // user-visible naming on top, through the toolkit's hooks:
 //
 // - `module_id`: `{tag}.{func}.{method}` when the operation has an
@@ -25,10 +25,10 @@
 use std::future::Future;
 use std::path::Path;
 
-use apcore_toolkit::openapi_scanner::{
+use apcore_surfaces::toolkit::openapi_scanner::{
     OpenAPIScanner as ToolkitOpenAPIScanner, ScanOptions, ScannerError,
 };
-use apcore_toolkit::{generate_suggested_alias, ScannedModule};
+use apcore_surfaces::toolkit::{generate_suggested_alias, ScannedModule};
 use async_trait::async_trait;
 use futures::FutureExt;
 use serde_json::Value;
@@ -141,7 +141,7 @@ impl OpenAPIScanner {
         resolve_ready(self.scan_document(spec, include, exclude))?
     }
 
-    /// Delegate to `apcore_toolkit::OpenAPIScanner`, with axum's naming hooks.
+    /// Delegate to `apcore_surfaces::toolkit::OpenAPIScanner`, with axum's naming hooks.
     async fn scan_document(
         &self,
         spec: &Value,
@@ -232,7 +232,7 @@ fn parse_spec_text(text: &str) -> Result<Value, String> {
 
 /// Drive a future that is expected to complete without suspending.
 ///
-/// `apcore_toolkit::OpenAPIScanner::scan` is an `async fn` that performs no
+/// `apcore_surfaces::toolkit::OpenAPIScanner::scan` is an `async fn` that performs no
 /// I/O and contains no `.await` (toolkit 0.14), so its future is ready on the
 /// first poll. `now_or_never` polls it exactly once with a no-op waker and
 /// never parks the thread, so — unlike `futures::executor::block_on` — this

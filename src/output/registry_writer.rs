@@ -6,11 +6,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use apcore::Registry;
-use apcore_toolkit::{HandlerFactory, HandlerFn, RegistryWriter, ScannedModule, WriteResult};
+use apcore_surfaces::toolkit::{
+    HandlerFactory, HandlerFn, RegistryWriter, ScannedModule, WriteResult,
+};
 
 /// Registry writer that resolves Axum handler targets to executable functions.
 ///
-/// Wraps `apcore_toolkit::RegistryWriter` with a handler factory that
+/// Wraps `apcore_surfaces::toolkit::RegistryWriter` with a handler factory that
 /// looks up handlers from the native route metadata registry.
 pub struct AxumRegistryWriter {
     inner: RegistryWriter,

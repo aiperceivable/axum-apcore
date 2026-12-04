@@ -28,8 +28,8 @@ rustdoc-args = ["--cfg", "docsrs"]
 result_large_err = "allow"
 
 [dependencies]
-apcore = ">=0.32.3"
-apcore-toolkit = ">=0.14.1"
+apcore = "0.34.1"
+apcore-surfaces = { version = "0.1", default-features = false }
 tokio = { version = "1", features = ["full"] }
 axum = { version = "0.8", features = ["json"] }
 tower = "0.5"
@@ -48,17 +48,13 @@ uuid = { version = "1", features = ["v4", "serde"] }
 # Optional: CLI support
 clap = { version = "4", features = ["derive", "env"], optional = true }
 clap_complete = { version = "4", optional = true }
-apcore-cli = { version = ">=0.12.5", optional = true }
-
-# Optional: MCP server support
-apcore-mcp = { version = ">=0.23.2", optional = true }
 
 [features]
 default = []
-cli = ["dep:clap", "dep:clap_complete", "dep:apcore-cli", "apcore-toolkit/http-proxy"]
-mcp = ["dep:apcore-mcp"]
+cli = ["dep:clap", "dep:clap_complete", "apcore-surfaces/cli", "apcore-surfaces/http-proxy"]
+mcp = ["apcore-surfaces/mcp"]
 # OpenAPI 3.x document scanning (`scanner::openapi`). Pulls in no extra crate:
-# traversal is delegated to apcore-toolkit and the document is a plain
+# traversal is delegated to the Surfaces Toolkit and the document is a plain
 # `serde_json::Value` (for a utoipa app, `serde_json::to_value(ApiDoc::openapi())`;
 # otherwise a JSON or YAML file).
 openapi = []
