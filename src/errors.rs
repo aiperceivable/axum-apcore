@@ -19,7 +19,7 @@ pub enum AxumApcoreError {
     Context(String),
 
     #[error("Module execution error: {0}")]
-    Execution(#[from] apcore::ModuleError),
+    Execution(#[from] apcore_kit::core::ModuleError),
 
     #[error("Regex error: {0}")]
     Regex(#[from] regex::Error),
@@ -38,7 +38,7 @@ impl IntoResponse for AxumApcoreError {
             // An ACL denial is an authorization failure, not a server fault, so
             // it maps to 403 Forbidden rather than the generic 500. Other
             // execution errors stay 500 (the handler raised an internal fault).
-            AxumApcoreError::Execution(e) if e.code == apcore::ErrorCode::ACLDenied => {
+            AxumApcoreError::Execution(e) if e.code == apcore_kit::core::ErrorCode::ACLDenied => {
                 (StatusCode::FORBIDDEN, e.message.clone())
             }
             AxumApcoreError::Execution(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.message.clone()),

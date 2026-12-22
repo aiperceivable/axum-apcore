@@ -2,7 +2,7 @@
 //
 // Follows the same protocol-adaptation pattern as fastapi-apcore.
 
-use apcore::module::ModuleAnnotations;
+use apcore_kit::core::module::ModuleAnnotations;
 
 use crate::config::ApcoreSettings;
 use crate::errors::AxumApcoreError;
@@ -149,7 +149,7 @@ fn load_binding_file(path: &str) -> Result<Vec<DiscoveredModule>, AxumApcoreErro
     let content = std::fs::read_to_string(path)
         .map_err(|e| AxumApcoreError::Config(format!("Failed to read {}: {}", path, e)))?;
 
-    let value: serde_json::Value = serde_yaml::from_str(&content)
+    let value: serde_json::Value = serde_yaml_ng::from_str(&content)
         .map_err(|e| AxumApcoreError::Config(format!("Failed to parse {}: {}", path, e)))?;
 
     let modules_value = value

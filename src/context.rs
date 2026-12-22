@@ -8,8 +8,8 @@ use axum::http::request::Parts;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-use apcore::context::{Context, Identity};
-use apcore::trace_context::TraceParent;
+use apcore_kit::core::context::{Context, Identity};
+use apcore_kit::core::trace_context::TraceParent;
 
 use crate::errors::AxumApcoreError;
 

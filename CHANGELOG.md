@@ -6,7 +6,65 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
-## [Unreleased]
+## [0.5.0] - 2026-12-21
+
+### Changed
+
+- **Unified SDK migration: `apcore 0.35.0` + `apcore-kit 0.3.0`.** Replaced the split
+  `apcore-toolkit`, `apcore-cli`, and `apcore-mcp` dependencies with `apcore-kit`
+  features: base `config`, `runtime`, `ops`, `toolkit`; `cli` enables
+  `apcore-kit/cli-host`; `mcp` enables `apcore-kit/mcp-host` and
+  `apcore-kit/mcp-openai`. Core is bounded to `>=0.35.0, <0.36.0`.
+- **Imports moved to the unified SDK paths.** `apcore::*` → `apcore_kit::core::*`,
+  `apcore_toolkit::*` → `apcore_kit::toolkit::*`, `apcore_cli::*` →
+  `apcore_kit::cli::*`, `apcore_mcp::*` → `apcore_kit::mcp::*`, and `Config`/`ACL`
+  come from `apcore_kit::config`.
+- **ACL now runs through Governed Assembly Mode.** `get_executor()` builds the global
+  executor with `Executor::in_memory_governed`: an ACL is wrapped in Kit's
+  `ACLAuthorizer` and paired with a fail-closed `InMemoryAuditSink`; without an ACL the
+  executor uses Core 0.35's local zero-config posture (`local_zero_config = true`,
+  `audit_disabled = true`). The removed `Executor::with_options` ACL bridge and
+  `set_acl` path are no longer used.
+- **Observability uses Step 11 `OutcomeObserver`s and host-owned tracing.** Core 0.35
+  removed `TracingMiddleware`, `StdoutExporter`, and the editable middleware chain.
+  `ObservabilityState` now exposes `metrics_collector` (`MetricsCollector`),
+  `logging_observer` (`LoggingObserver`/`ContextLogger`), and `error_history`
+  (`ErrorHistory`); `AxumApcore::with_settings` attaches `MetricsObserver`,
+  `LoggingObserver`, and `ErrorHistoryObserver` to the governed executor. Tracing
+  spans are owned by the host's standard `tracing` subscriber, with W3C trace context
+  propagated through Core's `TraceParent`.
+- **`yaml` parsing switched from `serde_yaml` to `serde_yaml_ng` 0.10**, matching
+  Kit's YAML implementation.
+- **Dependency bumps:** `axum` 0.8.9, `tokio` 1.55, `tower` 0.5.3, `tower-http` 0.7.1,
+  `serde` 1.0.230, `serde_json` 1.0.157, `thiserror` 2.0.21, `async-trait` 0.1.92,
+  `futures` 0.3.34, `tracing` 0.1.45, `regex` 1.13.2, `chrono` 0.4.46, `clap` 4.6.10,
+  `clap_complete` 4.6.12 (dev: `hyper` 1.13.1, `http-body-util` 0.1.5, `tempfile`
+  3.27.0, `tokio-test` 0.4.6, `tracing-subscriber` 0.3.24). `uuid` stays at 1.23.0,
+  the version pinned by `apcore-kit 0.3.0`.
+- **MSRV raised to Rust 1.88** (`rust-version = "1.88"`, edition 2021), matching
+  `apcore-kit 0.3.0`.
+
+### Fixed
+
+- **CLI `serve` / `export` no longer pass `BackendSource::ExtensionsDir`.** The 0.3
+  MCP surface rejects directory discovery for Rust hosts, so the CLI discovers binding
+  modules into an in-memory `Registry` and passes `BackendSource::Registry` instead.
+- **`tracing`, `metrics`, and `observability_logging` settings are live again.** They
+  now attach real observers to the governed executor rather than configuring retired
+  middleware/exporter fields.
+
+### Removed
+
+- **Retired Core re-exports:** `AlwaysDenyHandler`, `AutoApproveHandler`,
+  `SamplingStrategy`, and `TracingMiddleware`. `EventEmitter` and `ApCoreEvent` are
+  re-exported from `apcore_kit::runtime::events`; `Config` and `ACL` from
+  `apcore_kit::config`.
+
+### Fixed
+
+- `axum-apcore serve` now configures `GovernedConfig` (`ACLAuthorizer` + fail-closed `InMemoryAuditSink`), a `JWTAuthenticator`, and mandatory authentication for HTTP/SSE transports, and returns actionable errors when `APCORE_ACL_PATH` or the JWT secret is missing. `--explorer`/`APCORE_EXPLORER_ENABLED` is now honored.
+- `ObservabilityState::attach_observers` replaces previously attached observers on the process-wide executor instead of appending duplicates, so constructing multiple `AxumApcore` clients no longer double-counts calls.
+
 
 ---
 ## [0.4.0] - 2026-11-03

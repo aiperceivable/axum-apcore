@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use apcore_toolkit::{
+use apcore_kit::toolkit::{
     deduplicate_ids, filter_modules, generate_suggested_alias, infer_annotations_from_method,
     ScannedModule,
 };
@@ -119,7 +119,7 @@ impl NativeAxumScanner {
 
         // A CLI/MCP-friendly alias derived from the HTTP route, e.g.
         // `GET /api/users/:id` -> "users-get". Surface adapters prefer this
-        // over the dotted module_id when present (apcore-toolkit 0.5+).
+        // over the dotted module_id when present (apcore-kit toolkit 0.3+).
         let suggested_alias = generate_suggested_alias(&meta.path, &meta.method);
 
         // `ScannedModule::new` + field assignment rather than a struct

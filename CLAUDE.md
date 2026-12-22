@@ -5,8 +5,8 @@
 `axum-apcore` is the **Axum (Rust) integration for the apcore AI-Perceivable Core ecosystem**. It exposes Axum routes as apcore modules via automatic scanning, with full execution, context mapping, and MCP serving support.
 
 **Reference implementation**: `../fastapi-apcore` (Python/FastAPI)
-**Core SDK**: `../apcore-rust`
-**Toolkit**: `../apcore-toolkit-rust`
+**Core SDK**: `apcore` 0.35 (via `apcore-kit 0.3.0` as `apcore_kit::core`)
+**Unified SDK**: `apcore-kit` 0.3.0 (`../apstack/apcore-kit`)
 
 ---
 
@@ -66,7 +66,7 @@
 
 ### Serialization
 
-- JSON: `serde_json`. YAML: `serde_yaml`.
+- JSON: `serde_json`. YAML: `serde_yaml_ng`.
 
 ---
 

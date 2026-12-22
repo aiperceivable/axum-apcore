@@ -12,17 +12,17 @@ pub mod openapi;
 
 use std::path::Path;
 
-use apcore_toolkit::ScannedModule;
+use apcore_kit::toolkit::ScannedModule;
 use async_trait::async_trait;
 
 use crate::errors::AxumApcoreError;
 
 /// Trait for Axum route scanners.
 ///
-/// axum-apcore's own scanner trait, not a wrapper around an apcore-toolkit
-/// trait: it carries the include/exclude filters on every `scan` call.
+/// axum-apcore's own scanner trait, not a wrapper around an apcore-kit
+/// toolkit trait: it carries the include/exclude filters on every `scan` call.
 /// Nothing in the apcore ecosystem dispatches over
-/// `apcore_toolkit::BaseScanner`, so implementing that trait would buy no
+/// `apcore_kit::toolkit::BaseScanner`, so implementing that trait would buy no
 /// interoperability today. Migrating onto it is possible (`BaseScanner::scan`
 /// has been fallible since apcore-toolkit 0.13) but is out of scope for now.
 ///

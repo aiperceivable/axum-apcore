@@ -1,11 +1,12 @@
 # axum-apcore
 
-![Rust](https://img.shields.io/badge/rust-1.75+-orange.svg)
+![Rust](https://img.shields.io/badge/rust-1.88+-orange.svg)
 ![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)
 
 > **Expose Axum routes as AI-perceivable modules.**
 
-Axum integration for the [apcore](https://github.com/aiperceivable/apcore-rust) AI-Perceivable Core ecosystem.
+Axum integration for the APCore AI-Perceivable Core ecosystem, built on the unified
+[apcore 0.35 / apcore-kit 0.3](https://github.com/apstack/apcore-kit) SDK.
 
 **axum-apcore** automatically scans your Axum routes and exposes them as apcore modules — with full execution, context mapping, MCP serving, and OpenAI tool export. Define your routes once, and both code and AI can discover, understand, and invoke them through enforced schemas and behavioral annotations.
 
@@ -18,12 +19,12 @@ Axum integration for the [apcore](https://github.com/aiperceivable/apcore-rust) 
 - **Async task management** — Submit background tasks with status tracking, cancellation, and cleanup
 - **MCP server** — Serve registered modules as MCP tools (stdio, streamable-http, SSE transports)
 - **OpenAI export** — Export modules as OpenAI-compatible tool definitions
-- **Access control** — Enforce caller authorization via an apcore ACL file (`APCORE_ACL_PATH`)
+- **Access control** — Enforce caller authorization via an apcore ACL file (`APCORE_ACL_PATH`), wrapped in Kit's governed `ACLAuthorizer` with a fail-closed audit sink
 - **YAML bindings** — Auto-discover modules from YAML binding files
 - **CLI** — Scan, serve, export, manage tasks, list/describe modules, shell completions, man pages, and module scaffolding
 - **HTTP proxy CLI** — Generate a full CLI where each command forwards requests to the running API via HTTP (`create_cli()`)
 - **Configuration** — `APCORE_*` environment variables for all settings
-- **Observability** — Tracing middleware, metrics collection, and structured logging via `tracing`
+- **Observability** — Step 11 `OutcomeObserver`s (metrics, structured logging, error history) plus host-owned spans through standard `tracing`
 
 ## API Overview
 
@@ -57,7 +58,7 @@ Axum integration for the [apcore](https://github.com/aiperceivable/apcore-rust) 
 
 ## Requirements
 
-- Rust >= 1.75
+- Rust >= 1.88 (edition 2021)
 - Tokio async runtime
 - Axum 0.8+
 
@@ -74,13 +75,16 @@ serde_json = "1"
 tracing-subscriber = "0.3"
 ```
 
+`axum-apcore` depends on `apcore-kit` 0.3.0 (which re-exports Core as
+`apcore_kit::core`) and Core `apcore >= 0.35.0, < 0.36.0`.
+
 ### Feature flags
 
 | Feature | Description | Dependencies |
 |---------|-------------|-------------|
-| `cli` | CLI commands + HTTP proxy CLI + shell completions | `clap`, `clap_complete`, `apcore-cli`, `apcore-toolkit/http-proxy` |
-| `mcp` | MCP server and OpenAI tools export | `apcore-mcp` |
-| `openapi` | OpenAPI 3.x document scanning (delegates to `apcore-toolkit`'s `OpenAPIScanner`) | — |
+| `cli` | CLI commands + HTTP proxy CLI + shell completions | `clap`, `clap_complete`, `apcore-kit/cli-host` |
+| `mcp` | MCP server and OpenAI tools export | `apcore-kit/mcp-host`, `apcore-kit/mcp-openai` |
+| `openapi` | OpenAPI 3.x document scanning (delegates to `apcore_kit::toolkit`'s `OpenAPIScanner`) | — |
 | `all` | Enable all optional features | — |
 
 ```toml
@@ -218,7 +222,7 @@ let modules = scanner.scan_spec(&spec, None, None).unwrap();
 ```
 
 Traversal, schema extraction and deduplication are delegated to
-`apcore_toolkit::OpenAPIScanner`; axum-apcore applies its own naming on top:
+`apcore_kit::toolkit::OpenAPIScanner`; axum-apcore applies its own naming on top:
 
 | Field | Operation with an `operationId` | Operation without one |
 |-------|---------------------------------|-----------------------|
@@ -296,7 +300,7 @@ let cmd = apcore.create_cli(&router, config).await?;
 
 ## CLI Reference
 
-The CLI provides both framework-specific commands and apcore-cli commands (requires `cli` feature):
+The CLI provides both framework-specific commands and apcore-kit CLI commands (requires `cli` feature):
 
 ### Framework Commands
 
@@ -357,9 +361,10 @@ axum-apcore export [OPTIONS]
 | `--tags` | — | Comma-separated module tag filter |
 | `--prefix` | — | Module ID prefix filter |
 
-### apcore-cli Commands
+### apcore-kit CLI Commands
 
-These commands are delegated to the [apcore-cli](https://github.com/aiperceivable/apcore-cli-rust) library:
+These commands are delegated to the `apcore_kit::cli` layer of
+[apcore-kit](https://github.com/apstack/apcore-kit):
 
 | Command | Description |
 |---------|-------------|
@@ -408,8 +413,9 @@ All settings are read from environment variables with the `APCORE_` prefix:
 | `APCORE_SERVER_NAME` | `axum-apcore` | MCP server name |
 | `APCORE_JWT_SECRET` | — | JWT secret for MCP auth |
 | `APCORE_ACL_PATH` | — | Path to an ACL YAML file; enables module access control (see below) |
-| `APCORE_TRACING` | `false` | Enable tracing middleware |
+| `APCORE_TRACING` | `false` | Enable tracing support (host-owned spans via standard `tracing`) |
 | `APCORE_METRICS` | `false` | Enable metrics collection |
+| `APCORE_OBSERVABILITY_LOGGING` | `false` | Enable structured invocation logging via `LoggingObserver` |
 | `APCORE_TASK_MAX_CONCURRENT` | `10` | Max concurrent background tasks |
 | `APCORE_TASK_MAX_TASKS` | `1000` | Max total tasks in queue |
 
@@ -417,8 +423,11 @@ All settings are read from environment variables with the `APCORE_` prefix:
 
 Set `APCORE_ACL_PATH` (or `ApcoreSettings::acl_path`) to an ACL YAML file to have
 apcore enforce caller authorization on every `call()` / `stream()`. The executor
-runs apcore's `acl_check` pipeline step; a denied call returns
-`ErrorCode::ACLDenied`, which maps to HTTP **403 Forbidden**.
+is assembled in Core 0.35 Governed Assembly Mode with Kit's `ACLAuthorizer`
+(`apcore_kit::config::acl::ACLAuthorizer`) and a fail-closed `InMemoryAuditSink`;
+a denied call returns `ErrorCode::ACLDenied`, which maps to HTTP **403 Forbidden**.
+Without `acl_path` the executor uses the local zero-config assembly (all calls
+permitted, audit disabled).
 
 ACL rules match on the **caller id**, which is apcore's module-level identity —
 **not** the request's `RequestIdentity`/JWT subject:
@@ -426,6 +435,22 @@ ACL rules match on the **caller id**, which is apcore's module-level identity �
 - a top-level request (your HTTP route invoking a module) is checked as the
   `@external` caller;
 - a module calling another module is checked under the **calling module's** id.
+
+Core 0.35 / Kit 0.3 removed the editable middleware chain and the declarative
+`pipeline` / `middleware` configuration keys; a config that declares
+`pipeline`, `mcp.pipeline`, `middleware`, or `mcp.middleware` is rejected with
+`CONFIG_INVALID`. Use typed extensions (`ACLAuthorizer`, `AuditSink`,
+`ApprovalHandler`, `AdmissionGuard`, and `OutcomeObserver`) instead.
+
+### Observability
+
+The 0.35 SDK removed Core's built-in tracing middleware and exporter stack
+(`TracingMiddleware`, `StdoutExporter`, `InMemoryExporter`, `OTLPExporter`).
+Hosts own spans through standard `tracing` / OpenTelemetry and propagate W3C
+trace context with Core's `TraceParent` / `TraceContext`. When `APCORE_METRICS`,
+`APCORE_OBSERVABILITY_LOGGING`, or `APCORE_TRACING` is enabled, axum-apcore
+attaches Kit's `MetricsObserver`, `LoggingObserver`, or Core's
+`ErrorHistoryObserver` to the governed executor as Step 11 `OutcomeObserver`s.
 
 ```yaml
 # acl/global_acl.yaml
@@ -527,7 +552,7 @@ cargo fmt --all -- --check          # Formatting
 cargo clippy --all-targets --all-features -- -D warnings  # Lint
 cargo build --all-features          # Full build
 cargo test --all-features           # Tests (unit + integration)
-cargo build --examples              # Example build
+cargo build --examples --all-features  # Example build
 ```
 
 ### Lint and format
@@ -553,13 +578,13 @@ axum-apcore follows the same module structure as [fastapi-apcore](https://github
 | `config` | `engine/config.py` | `ApcoreSettings` from `APCORE_*` env vars |
 | `context` | `engine/context.py` | `ApContext` extractor + `AxumContextFactory` |
 | `scanner/native` | `scanners/native.py` | Route metadata registry scanning |
-| `scanner/openapi` | `scanners/openapi.py` | OpenAPI 3.x document scanning (delegates to `apcore-toolkit`) |
-| `engine/registry` | `engine/registry.py` | Singleton Registry/Executor management |
+| `scanner/openapi` | `scanners/openapi.py` | OpenAPI 3.x document scanning (delegates to `apcore_kit::toolkit`) |
+| `engine/registry` | `engine/registry.py` | Singleton Registry/Executor management + governed ACL assembly |
 | `engine/extensions` | `engine/extensions.py` | Discoverer + ModuleValidator |
-| `engine/observability` | `engine/observability.py` | Tracing/metrics/logging setup |
+| `engine/observability` | `engine/observability.py` | Step 11 outcome observers for metrics/logging/error history |
 | `engine/tasks` | `engine/tasks.py` | Async task management |
 | `output/registry_writer` | `output/registry_writer.py` | ScannedModule → Registry registration |
-| `cli` | `cli.py` | clap CLI (scan/serve/export/tasks) + apcore-cli (list/describe/completion/man/init) |
+| `cli` | `cli.py` | clap CLI (scan/serve/export/tasks) + apcore-kit CLI (list/describe/completion/man/init) |
 
 ## License
 
@@ -567,8 +592,8 @@ Apache-2.0
 
 ## Links
 
-- **Core SDK**: [aiperceivable/apcore-rust](https://github.com/aiperceivable/apcore-rust)
-- **Toolkit**: [aiperceivable/apcore-toolkit-rust](https://github.com/aiperceivable/apcore-toolkit-rust)
+- **Core SDK**: [apstack/apcore](https://github.com/apstack/apcore)
+- **Unified SDK (Core + Config/Runtime/Ops/Toolkit/MCP/A2A/CLI)**: [apstack/apcore-kit](https://github.com/apstack/apcore-kit)
 - **Reference**: [aiperceivable/fastapi-apcore](https://github.com/aiperceivable/fastapi-apcore)
 - **Website**: [aiperceivable.com](https://aiperceivable.com)
 - **Issues**: [GitHub Issues](https://github.com/aiperceivable/axum-apcore/issues)

@@ -6,7 +6,7 @@
 //
 // Document traversal, schema extraction, `deprecated` handling, warnings,
 // ID normalisation and ID deduplication are delegated to
-// `apcore_toolkit::OpenAPIScanner`. This module only layers axum-apcore's
+// `apcore_kit::toolkit::OpenAPIScanner`. This module only layers axum-apcore's
 // user-visible naming on top, through the toolkit's hooks:
 //
 // - `module_id`: `{tag}.{func}.{method}` when the operation has an
@@ -25,10 +25,10 @@
 use std::future::Future;
 use std::path::Path;
 
-use apcore_toolkit::openapi_scanner::{
+use apcore_kit::toolkit::openapi_scanner::{
     OpenAPIScanner as ToolkitOpenAPIScanner, ScanOptions, ScannerError,
 };
-use apcore_toolkit::{generate_suggested_alias, ScannedModule};
+use apcore_kit::toolkit::{generate_suggested_alias, ScannedModule};
 use async_trait::async_trait;
 use futures::FutureExt;
 use serde_json::Value;
@@ -141,7 +141,7 @@ impl OpenAPIScanner {
         resolve_ready(self.scan_document(spec, include, exclude))?
     }
 
-    /// Delegate to `apcore_toolkit::OpenAPIScanner`, with axum's naming hooks.
+    /// Delegate to `apcore_kit::toolkit::OpenAPIScanner`, with axum's naming hooks.
     async fn scan_document(
         &self,
         spec: &Value,
@@ -226,14 +226,14 @@ fn parse_spec_text(text: &str) -> Result<Value, String> {
     if text.trim_start().starts_with('{') {
         serde_json::from_str(text).map_err(|e| format!("invalid JSON: {e}"))
     } else {
-        serde_yaml::from_str(text).map_err(|e| format!("invalid YAML: {e}"))
+        serde_yaml_ng::from_str(text).map_err(|e| format!("invalid YAML: {e}"))
     }
 }
 
 /// Drive a future that is expected to complete without suspending.
 ///
-/// `apcore_toolkit::OpenAPIScanner::scan` is an `async fn` that performs no
-/// I/O and contains no `.await` (toolkit 0.14), so its future is ready on the
+/// `apcore_kit::toolkit::OpenAPIScanner::scan` is an `async fn` that performs no
+/// I/O and contains no `.await`, so its future is ready on the
 /// first poll. `now_or_never` polls it exactly once with a no-op waker and
 /// never parks the thread, so — unlike `futures::executor::block_on` — this
 /// cannot deadlock, not even when `scan_spec` is called from inside a
@@ -242,7 +242,7 @@ fn parse_spec_text(text: &str) -> Result<Value, String> {
 fn resolve_ready<F: Future>(future: F) -> Result<F::Output, AxumApcoreError> {
     future.now_or_never().ok_or_else(|| {
         AxumApcoreError::Scanner(
-            "apcore-toolkit's OpenAPI scan suspended, so it cannot be driven \
+            "apcore-kit's OpenAPI scan suspended, so it cannot be driven \
              synchronously; use the async AxumScanner::scan (OpenAPIScanner::with_spec) \
              instead of scan_spec"
                 .to_string(),

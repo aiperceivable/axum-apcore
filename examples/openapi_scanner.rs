@@ -168,7 +168,7 @@ async fn main() {
     // --- 3. The `openapi` source end to end ---
     // Equivalent to APCORE_SCANNER_SOURCE=openapi APCORE_OPENAPI_SPEC=<path>.
     let spec_path = std::env::temp_dir().join("axum_apcore_openapi_example.yaml");
-    std::fs::write(&spec_path, serde_yaml::to_string(&spec).unwrap()).unwrap();
+    std::fs::write(&spec_path, serde_yaml_ng::to_string(&spec).unwrap()).unwrap();
     let settings = ApcoreSettings {
         auto_discover: false,
         scanner_source: "openapi".into(),

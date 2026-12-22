@@ -1,7 +1,8 @@
 [package]
 name = "axum-apcore"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
+rust-version = "1.88"
 description = "Axum integration for the apcore AI-Perceivable Core ecosystem"
 license = "Apache-2.0"
 readme = "README.md"
@@ -21,44 +22,41 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [lints.clippy]
-# Module handlers must return `Result<Value, apcore::ModuleError>` (apcore's
+# Module handlers must return `Result<Value, apcore_kit::core::ModuleError>` (apcore's
 # `HandlerFn` contract), and `ModuleError` exceeds the lint's 128-byte
 # threshold. `src/lib.rs` already allowed this for the library; this extends
 # it to tests and examples, whose handlers `clippy --all-targets` also checks.
 result_large_err = "allow"
 
 [dependencies]
-apcore = ">=0.32.3"
-apcore-toolkit = ">=0.14.1"
-tokio = { version = "1", features = ["full"] }
-axum = { version = "0.8", features = ["json"] }
-tower = "0.5"
-tower-http = { version = "0.6", features = ["cors", "trace"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-serde_yaml = "0.9"
-thiserror = "2"
-async-trait = "0.1"
-futures = "0.3"
-tracing = "0.1"
-regex = "1"
-chrono = { version = "0.4", features = ["serde"] }
-uuid = { version = "1", features = ["v4", "serde"] }
+apcore = { version = ">=0.35.0, <0.36.0", default-features = false }
+apcore-kit = { version = "0.3.0", features = ["config", "runtime", "ops", "toolkit"] }
+tokio = { version = "1.55", features = ["full"] }
+axum = { version = "0.8.9", features = ["json"] }
+tower = "0.5.3"
+tower-http = { version = "0.7.1", features = ["cors", "trace"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+serde_yaml_ng = "0.10.0"
+thiserror = "2.0.21"
+async-trait = "0.1.92"
+futures = "0.3.34"
+tracing = "0.1.45"
+regex = "1.13.2"
+chrono = { version = "0.4.46", features = ["serde"] }
+uuid = { version = "1.23", features = ["v4", "serde"] }
 
 # Optional: CLI support
-clap = { version = "4", features = ["derive", "env"], optional = true }
-clap_complete = { version = "4", optional = true }
-apcore-cli = { version = ">=0.12.5", optional = true }
-
-# Optional: MCP server support
-apcore-mcp = { version = ">=0.23.2", optional = true }
+clap = { version = "4.6.10", features = ["derive", "env"], optional = true }
+clap_complete = { version = "4.6.12", optional = true }
+jsonwebtoken = { version = "10", optional = true }
 
 [features]
 default = []
-cli = ["dep:clap", "dep:clap_complete", "dep:apcore-cli", "apcore-toolkit/http-proxy"]
-mcp = ["dep:apcore-mcp"]
+cli = ["dep:clap", "dep:clap_complete", "apcore-kit/cli-host"]
+mcp = ["apcore-kit/mcp-host", "apcore-kit/mcp-openai", "dep:jsonwebtoken"]
 # OpenAPI 3.x document scanning (`scanner::openapi`). Pulls in no extra crate:
-# traversal is delegated to apcore-toolkit and the document is a plain
+# traversal is delegated to apcore-kit's Toolkit and the document is a plain
 # `serde_json::Value` (for a utoipa app, `serde_json::to_value(ApiDoc::openapi())`;
 # otherwise a JSON or YAML file).
 openapi = []
@@ -81,9 +79,9 @@ name = "acl_demo"
 path = "examples/acl_demo/main.rs"
 
 [dev-dependencies]
-tokio-test = "0.4"
-tempfile = "3"
-hyper = { version = "1", features = ["full"] }
-tower = { version = "0.5", features = ["util"] }
-http-body-util = "0.1"
-tracing-subscriber = "0.3"
+tokio-test = "0.4.6"
+tempfile = "3.27.0"
+hyper = { version = "1.13.1", features = ["full"] }
+tower = { version = "0.5.3", features = ["util"] }
+http-body-util = "0.1.5"
+tracing-subscriber = "0.3.24"

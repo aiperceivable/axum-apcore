@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use apcore::cancel::CancelToken;
-use apcore::context::{Context, Identity};
-use apcore::{Executor, Registry};
-use apcore_toolkit::{HandlerFn, ScannedModule};
+use apcore_kit::core::cancel::CancelToken;
+use apcore_kit::core::context::{Context, Identity};
+use apcore_kit::core::{Executor, Registry};
+use apcore_kit::toolkit::{HandlerFn, ScannedModule};
 
 use crate::config::{get_apcore_settings, ApcoreSettings};
 use crate::context::AxumContextFactory;
@@ -57,12 +57,14 @@ impl AxumApcore {
     /// Create a new AxumApcore with explicit settings.
     pub fn with_settings(settings: ApcoreSettings) -> Self {
         let observability = setup_observability(&settings);
+        let executor = get_executor();
+        observability.attach_observers(&executor);
         let task_manager = TaskManager::from_settings(&settings);
 
         Self {
             settings,
             registry: get_registry(),
-            executor: get_executor(),
+            executor,
             context_factory: Arc::new(AxumContextFactory),
             task_manager,
             observability,
@@ -201,7 +203,7 @@ impl AxumApcore {
                     Ok(Some(d)) => d,
                     _ => continue,
                 };
-                let module_obj = apcore::decorator::FunctionModule::new::<_, ()>(
+                let module_obj = apcore_kit::core::decorator::FunctionModule::new::<_, ()>(
                     descriptor.annotations.clone().unwrap_or_default(),
                     descriptor.input_schema.clone(),
                     descriptor.output_schema.clone(),
@@ -304,14 +306,16 @@ impl AxumApcore {
             Ok(result) => Ok(result?),
             Err(_elapsed) => {
                 cancel_token.cancel();
-                Err(AxumApcoreError::Execution(apcore::ModuleError::new(
-                    apcore::ErrorCode::ModuleTimeout,
-                    format!(
-                        "Module '{}' timed out after {}ms",
-                        module_id,
-                        timeout.as_millis()
+                Err(AxumApcoreError::Execution(
+                    apcore_kit::core::ModuleError::new(
+                        apcore_kit::core::ErrorCode::ModuleTimeout,
+                        format!(
+                            "Module '{}' timed out after {}ms",
+                            module_id,
+                            timeout.as_millis()
+                        ),
                     ),
-                )))
+                ))
             }
         }
     }
@@ -381,14 +385,17 @@ impl AxumApcore {
         let registry = self.registry.lock().expect("registry lock poisoned");
         let registry_arc = Arc::new(registry_snapshot(&registry));
 
-        let config = apcore_mcp::OpenAIToolsConfig {
+        let config = apcore_kit::mcp::OpenAIToolsConfig {
             embed_annotations,
             strict,
             tags,
             prefix,
         };
-        apcore_mcp::to_openai_tools(apcore_mcp::BackendSource::Registry(registry_arc), config)
-            .map_err(|e| AxumApcoreError::Config(format!("OpenAI export failed: {e}")))
+        apcore_kit::mcp::to_openai_tools(
+            apcore_kit::mcp::BackendSource::Registry(registry_arc),
+            config,
+        )
+        .map_err(|e| AxumApcoreError::Config(format!("OpenAI export failed: {e}")))
     }
 
     // ---- MCP Server ----
@@ -396,18 +403,18 @@ impl AxumApcore {
     /// Create an MCP server backed by the live executor (requires "mcp" feature).
     ///
     /// The server is wired to the same `Arc<Executor>` this client executes
-    /// against (apcore-mcp drives the transport and registers the executor's
-    /// modules as tools), so MCP tool calls run the real registered handlers
-    /// rather than serving schema-only definitions.
+    /// against (apcore-kit's MCP surface drives the transport and registers the
+    /// executor's modules as tools), so MCP tool calls run the real registered
+    /// handlers rather than serving schema-only definitions.
     #[cfg(feature = "mcp")]
-    pub fn create_mcp_server(&self) -> Result<apcore_mcp::MCPServer, AxumApcoreError> {
-        let transport: apcore_mcp::TransportKind = self
+    pub fn create_mcp_server(&self) -> Result<apcore_kit::mcp::MCPServer, AxumApcoreError> {
+        let transport: apcore_kit::mcp::TransportKind = self
             .settings
             .serve_transport
             .parse()
             .map_err(|e| AxumApcoreError::Config(format!("Invalid transport: {e}")))?;
 
-        let config = apcore_mcp::MCPServerConfig {
+        let config = apcore_kit::mcp::MCPServerConfig {
             transport,
             host: self.settings.serve_host.clone(),
             port: self.settings.serve_port,
@@ -421,8 +428,8 @@ impl AxumApcore {
             ..Default::default()
         };
 
-        let backend = apcore_mcp::RegistryOrExecutor::Executor(self.executor.clone());
-        Ok(apcore_mcp::MCPServer::with_registry_or_executor(
+        let backend = apcore_kit::mcp::RegistryOrExecutor::Executor(self.executor.clone());
+        Ok(apcore_kit::mcp::MCPServer::with_registry_or_executor(
             backend, config,
         ))
     }
@@ -461,7 +468,7 @@ impl AxumApcore {
 
     // ---- CLI (HTTP proxy) ----
 
-    /// Create an apcore-cli clap Command with all scanned routes as CLI commands.
+    /// Create an `apcore_kit::cli` clap Command with all scanned routes as CLI commands.
     ///
     /// Scans Axum routes, registers them as HTTP proxy modules, and returns
     /// a clap Command ready for dispatch. Each CLI command forwards requests
@@ -492,15 +499,15 @@ impl AxumApcore {
         router: &axum::Router,
         mut config: CreateCliConfig,
     ) -> Result<clap::Command, AxumApcoreError> {
-        use apcore_cli::discovery::{
+        use apcore_kit::cli::discovery::{
             register_describe_command, register_list_command, RegistryProvider,
         };
-        use apcore_cli::shell::{register_completion_command, register_man_command};
-        use apcore_cli::{
+        use apcore_kit::cli::shell::{register_completion_command, register_man_command};
+        use apcore_kit::cli::{
             build_module_command_with_limit, register_init_command, set_all_options_help,
             set_docs_url, ApCoreRegistryProvider,
         };
-        use apcore_toolkit::HTTPProxyRegistryWriter;
+        use apcore_kit::toolkit::HTTPProxyRegistryWriter;
 
         // Apply apcore-cli global settings. `set_verbose_help` was renamed to
         // `set_all_options_help` in apcore-cli 0.9.
@@ -667,7 +674,7 @@ fn registry_snapshot(source: &Registry) -> Registry {
         if let Ok(Some(descriptor)) = source.get_definition(&name) {
             // Register with passthrough handler — MCP only needs the schema.
             // `annotations` is now `Option<ModuleAnnotations>` (apcore 0.18.1).
-            let fm = apcore::decorator::FunctionModule::new::<_, ()>(
+            let fm = apcore_kit::core::decorator::FunctionModule::new::<_, ()>(
                 descriptor.annotations.clone().unwrap_or_default(),
                 descriptor.input_schema.clone(),
                 descriptor.output_schema.clone(),
@@ -675,8 +682,9 @@ fn registry_snapshot(source: &Registry) -> Registry {
                  _ctx: &Context<Value>|
                  -> std::pin::Pin<
                     Box<
-                        dyn std::future::Future<Output = Result<Value, apcore::ModuleError>>
-                            + Send
+                        dyn std::future::Future<
+                                Output = Result<Value, apcore_kit::core::ModuleError>,
+                            > + Send
                             + '_,
                     >,
                 > { Box::pin(async move { Ok(inputs) }) },

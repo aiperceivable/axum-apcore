@@ -4,7 +4,9 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use apcore::{Config, Executor, Registry, ACL};
+use apcore_kit::config::acl::{ACLAuthorizer, ACL};
+use apcore_kit::core::audit::AuditFailurePolicy;
+use apcore_kit::core::{Executor, GovernedConfig, InMemoryAuditSink, Registry};
 
 use crate::config::get_apcore_settings;
 
@@ -36,30 +38,41 @@ pub fn get_registry() -> Arc<Mutex<Registry>> {
 /// any outer lock.
 ///
 /// When `APCORE_ACL_PATH` (settings `acl_path`) points at an ACL YAML file, the
-/// executor is built via `Executor::with_options` with that ACL attached, so
-/// apcore's `acl_check` pipeline step enforces caller authorization on every
-/// `call`/`stream`. Top-level requests are checked as the `@external` caller;
-/// inter-module calls are checked under the calling module's id. Without
-/// `acl_path` the executor carries no ACL and all calls are permitted, matching
-/// fastapi-apcore's `acl_path`-driven wiring.
+/// executor is assembled in Governed Assembly Mode with Kit's `ACLAuthorizer`
+/// and a fail-closed `InMemoryAuditSink`: every `call`/`stream` is authorized
+/// by the ACL in both authorization phases. Without `acl_path` the executor
+/// uses the Core 0.35 local zero-config assembly (audit disabled, all calls
+/// permitted), matching fastapi-apcore's `acl_path`-driven wiring.
 pub fn get_executor() -> Arc<Executor> {
     EXECUTOR
         .get_or_init(|| {
             tracing::debug!("Initializing apcore Executor");
             let registry = Registry::new();
-            let config = build_config();
-            match load_acl() {
-                Some(acl) => Arc::new(Executor::with_options(
-                    registry,
-                    config,
-                    None,
-                    Some(acl),
-                    None,
-                )),
-                None => Arc::new(Executor::new(registry, config)),
-            }
+            let governed = build_governed_config(load_acl());
+            Arc::new(Executor::in_memory_governed(registry, governed))
         })
         .clone()
+}
+
+/// Assemble the governed configuration for the executor.
+///
+/// An ACL is wrapped in Kit's `ACLAuthorizer` and paired with a real
+/// fail-closed audit sink. Without an ACL the local single-principal
+/// zero-config posture is used (no authorizer, audit disabled).
+fn build_governed_config(acl: Option<ACL>) -> GovernedConfig {
+    let mut governed = GovernedConfig::default();
+    match acl {
+        Some(acl) => {
+            governed.authorizer = Some(Arc::new(ACLAuthorizer::new(acl)));
+            governed.audit_sink = Some(Arc::new(InMemoryAuditSink::new(true, Some(1024))));
+            governed.audit_failure_policy = AuditFailurePolicy::FailClosed;
+        }
+        None => {
+            governed.local_zero_config = true;
+            governed.audit_disabled = true;
+        }
+    }
+    governed
 }
 
 /// Load the ACL from `settings.acl_path`, if configured.
@@ -84,22 +97,6 @@ fn load_acl() -> Option<ACL> {
     }
 }
 
-/// Build an apcore Config from settings.
-///
-/// Uses `Config::from_defaults()` (not `Config::default()`) so the built-in
-/// namespace registry is initialized — `from_defaults` is apcore's canonical
-/// constructor for user code, while bare `default()` is reserved for internal
-/// test scaffolding. Tracing/metrics toggles moved under the nested
-/// `observability` config in apcore 0.18.
-fn build_config() -> Config {
-    let settings = get_apcore_settings();
-    let mut config = Config::from_defaults();
-    config.modules_path = Some(settings.module_dir.clone());
-    config.observability.tracing.enabled = settings.tracing;
-    config.observability.metrics.enabled = settings.metrics;
-    config
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,5 +106,27 @@ mod tests {
         let r1 = get_registry();
         let r2 = get_registry();
         assert!(Arc::ptr_eq(&r1, &r2));
+    }
+
+    #[test]
+    fn test_local_governed_config_has_no_authorizer() {
+        let governed = build_governed_config(None);
+        assert!(governed.authorizer.is_none());
+        assert!(governed.audit_disabled);
+        assert!(governed.local_zero_config);
+    }
+
+    #[test]
+    fn test_acl_governed_config_uses_authorizer_and_audit_sink() {
+        let acl = ACL::new(vec![], "deny", None);
+        let governed = build_governed_config(Some(acl));
+        assert!(governed.authorizer.is_some());
+        assert!(governed.audit_sink.is_some());
+        assert!(!governed.audit_disabled);
+        assert!(!governed.local_zero_config);
+        assert_eq!(
+            governed.audit_failure_policy,
+            AuditFailurePolicy::FailClosed
+        );
     }
 }

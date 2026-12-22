@@ -500,7 +500,7 @@ async fn test_openapi_source_end_to_end_through_init_app() {
 async fn test_openapi_source_scans_yaml_spec_through_client() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("openapi.yaml");
-    let yaml = serde_yaml::to_string(&oa_e2e_spec()).unwrap();
+    let yaml = serde_yaml_ng::to_string(&oa_e2e_spec()).unwrap();
     std::fs::write(&path, yaml).unwrap();
 
     let apcore = AxumApcore::with_settings(ApcoreSettings {
@@ -566,6 +566,46 @@ async fn test_openapi_source_reaches_create_cli() {
         ..Default::default()
     };
     assert!(apcore.create_cli(&Router::new(), missing).await.is_err());
+}
+
+// ---------------------------------------------------------------------------
+// Observability: Step 11 outcome observers attached to the governed executor
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_metrics_observer_records_calls() {
+    register_route(make_route(
+        "GET",
+        "/api/metrics_obs",
+        "metrics_obs_op",
+        "Metrics observer test",
+    ));
+
+    let settings = ApcoreSettings {
+        auto_discover: false,
+        metrics: true,
+        ..ApcoreSettings::default()
+    };
+    let apcore = AxumApcore::with_settings(settings);
+    apcore.register_handler(
+        "axum::metrics_obs_op",
+        Arc::new(|input, ctx| Box::pin(echo_handler(input, ctx))),
+    );
+
+    apcore.init_app(&Router::new()).await.unwrap();
+    apcore
+        .call_anonymous("inttest.metrics_obs_op.get", json!({"id": "1"}))
+        .await
+        .unwrap();
+
+    let collector = apcore
+        .observability()
+        .metrics_collector
+        .as_ref()
+        .expect("metrics collector should be configured");
+    let (total, errors) = collector.get_call_counts("inttest.metrics_obs_op.get");
+    assert!(total >= 1, "expected call to be observed");
+    assert_eq!(errors, 0);
 }
 
 // ---------------------------------------------------------------------------

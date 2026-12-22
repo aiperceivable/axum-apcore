@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use apcore::async_task::TaskStatus;
-use apcore::cancel::CancelToken;
+use apcore_kit::core::cancel::CancelToken;
+use apcore_kit::runtime::async_task::TaskStatus;
 use serde_json::Value;
 
 use crate::config::ApcoreSettings;
@@ -74,10 +74,12 @@ impl TaskManager {
         let mut tasks = self.tasks.lock().expect("task lock poisoned");
 
         if tasks.len() >= self.max_tasks {
-            return Err(AxumApcoreError::Execution(apcore::ModuleError::new(
-                apcore::ErrorCode::GeneralInternalError,
-                format!("Maximum task limit reached ({})", self.max_tasks),
-            )));
+            return Err(AxumApcoreError::Execution(
+                apcore_kit::core::ModuleError::new(
+                    apcore_kit::core::ErrorCode::GeneralInternalError,
+                    format!("Maximum task limit reached ({})", self.max_tasks),
+                ),
+            ));
         }
 
         let active_count = tasks
@@ -86,13 +88,15 @@ impl TaskManager {
             .count();
 
         if active_count >= self.max_concurrent {
-            return Err(AxumApcoreError::Execution(apcore::ModuleError::new(
-                apcore::ErrorCode::GeneralInternalError,
-                format!(
-                    "Maximum concurrent task limit reached ({})",
-                    self.max_concurrent
+            return Err(AxumApcoreError::Execution(
+                apcore_kit::core::ModuleError::new(
+                    apcore_kit::core::ErrorCode::GeneralInternalError,
+                    format!(
+                        "Maximum concurrent task limit reached ({})",
+                        self.max_concurrent
+                    ),
                 ),
-            )));
+            ));
         }
 
         let cancel_token = CancelToken::new();

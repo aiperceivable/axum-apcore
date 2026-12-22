@@ -1,4 +1,4 @@
-// Example: HTTP proxy CLI using apcore-cli integration.
+// Example: HTTP proxy CLI using the apcore-kit CLI integration.
 //
 // Scans Axum routes and generates a CLI where each command forwards
 // requests to the running API via HTTP proxy.
